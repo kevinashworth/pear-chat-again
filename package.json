@@ -59,6 +59,9 @@
     "pear-electron-forge-maker-snap": "^1.0.0",
     "tailwindcss": "4.3.3"
   },
+  "engines": {
+    "node": ">=22.12.0 <25"
+  },
   "productName": "PearChat",
   "upgrade": "pear://y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy"
 }

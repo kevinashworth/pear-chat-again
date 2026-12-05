@@ -114,3 +114,15 @@ Coming back after a few days.
 2. Ran `pear seed [...]` as above
 3. Opened `PearChat.app` in Mascot's `Applications` folder, and saw a `peer join` event on the still-running `pear seed`
 4. Went to kMBA ... oh yeah, I did a bunch here due to install scripts blocked messages from npm ... will push & merge & pull to deal with this
+5. After pulling the merged code, on kMBA I ran build and make and dragged the new `PearChat` app into `Applications` ... when I opened it, the `peer join` message appeared in the still-running `pear seed` but the two chats do not seem to overlap or talk to each other. What is this weirdness? (After a while, laptop slept and I saw a ccorresponding `peer drop`.)
+6. I will now do the same process on R5K. Oh yeah ... need to be on node 22 and on npm 10 (don't know exact version requirements actually, but those seem to work) ... cloned the repo, ran install then build then make ... make is quite slow ... moved app to `Applications` and started it ...
+
+2026-12-05
+
+Coming back to the same list ...
+
+7. Make node / npm part of the files:
+- `.node-version` says `22.23.4`, so `n auto` in this directory picks the right one instead of me guessing
+- `package.json` `engines` is `">=22.12.0 <25"` ... the floor is what `electron@42`'s own install script asks for, the ceiling keeps me off the release lines that break packaging.
+
+8. Next ... `n auto`, `npm rebuild macos-alias fs-xattr --foreground-scripts`, then `npm run make`. `out/PearChat-darwin-arm64/PearChat.app` exists from the last good build but `out/make/` has never held a `.dmg`, and the tutorial only needs the `.app` for `pear build` anyway.
