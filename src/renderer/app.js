@@ -40,7 +40,9 @@ function renderMessages(messages) {
 
     const time = document.createElement("span");
     time.className = "text-xs text-neutral-500";
-    time.textContent = new Date(message.info?.at).toLocaleTimeString();
+    const timeString = new Date(message.info?.at).toLocaleTimeString();
+    const dateString = new Date(message.info?.at).toLocaleDateString();
+    time.textContent = `${dateString} ${timeString}`
 
     meta.append(name, time);
 
