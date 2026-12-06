@@ -65,6 +65,9 @@ class ChatRoom extends ReadyResource {
     });
     await this.base.ready();
     this.swarm.join(this.base.discoveryKey);
+    // On reopen, process what is already stored so `writable` is current.
+    // Otherwise a returning writer waits for a peer's next append to emit "update".
+    await this.base.update();
     if (!this.base.writable) await writablePromise;
 
     this.view.core.download({ start: 0, end: -1 });

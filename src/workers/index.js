@@ -14,18 +14,41 @@ const cmd = command(
 );
 
 const storage = path.join(Bare.argv[2], "corestore");
+// Kept outside the corestore so --reset doesn't forget who you are.
+const nameFile = path.join(Bare.argv[2], "name");
 cmd.parse(Bare.argv.slice(3));
+
+// --name wins and is remembered; otherwise reuse the saved name, so a plain
+// launch (e.g. from Finder) keeps the same name instead of a new "User <ts>".
+async function resolveName(flagName) {
+  let saved = null;
+  try {
+    saved = (await fs.promises.readFile(nameFile)).toString().trim() || null;
+  } catch {}
+  const name = flagName || saved || `User ${Date.now()}`;
+  if (name !== saved) {
+    await fs.promises.mkdir(Bare.argv[2], { recursive: true });
+    await fs.promises.writeFile(nameFile, name);
+  }
+  return name;
+}
 
 async function main() {
   if (cmd.flags.reset) {
     await fs.promises.rm(storage, { recursive: true, force: true });
   }
 
+  const name = await resolveName(cmd.flags.name);
+
   const pipe = new FramedStream(Bare.IPC);
   pipe.pause();
 
-  const workerTask = new WorkerTask(pipe, storage, cmd.flags);
+  const workerTask = new WorkerTask(pipe, storage, { ...cmd.flags, name });
   goodbye(() => workerTask.close());
+  // Electron closes the IPC pipe on quit. Exit then, or the open swarm and
+  // corestore keep this worker alive holding the storage lock, and the next
+  // launch fails with "File descriptor could not be locked".
+  pipe.on("close", () => goodbye.exit());
 
   await workerTask.ready();
   pipe.resume();
