@@ -126,3 +126,106 @@ Coming back to the same list ...
 - `package.json` `engines` is `">=22.12.0 <25"` ... the floor is what `electron@42`'s own install script asks for, the ceiling keeps me off the release lines that break packaging.
 
 8. Next ... `n auto`, `npm rebuild macos-alias fs-xattr --foreground-scripts`, then `npm run make`. `out/PearChat-darwin-arm64/PearChat.app` exists from the last good build but `out/make/` has never held a `.dmg`, and the tutorial only needs the `.app` for `pear build` anyway.
+
+9. Used Claude to fix a few things. See PR 4 and PR 5 on GitHub. Now I am trying to finish up Part 3 of the tutorial.
+
+10. Staging shows me unexpectedly long output. (Almost) everything including NOTES-TO-SELF.md, oxc config files, etc. Claude says I could `ignore` them in `forge.config.js` but we are leaving that for a future project. From `--dry-run` to realsies, here we go with `pear stage pear://y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy ./pear-chat-1.0.4`. It yields a loooooong list of files again, and this at the end:
+
+```text
++ [looooong list]
++ /by-arch/darwin-arm64/app/PearChat.app/Contents/Info.plist (+2.7kB)
++ /by-arch/darwin-arm64/app/PearChat.app/Contents/PkgInfo (+8B)
+
+Staging complete!
+
+^Latest: 3328
+
+pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy
+[  pear://y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy  ]
+
+
+Keep the staged version available
+  $ pear seed pear://y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy
+
+
+Provision for prerelease, stakeholder preview, QA, or dogfooding
+  $ pear touch
+  $ pear provision --dry-run <source-verlink> <target-link> <production-verlink>
+```
+
+So will use <pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy> as the versioned link for `pear provision`.
+
+11. Provisioning. Run `pear touch` again. Result: `pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko` / provision-link: `fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko`
+
+**source-verlink** is the versioned link from pear stage with length and stage-key: `pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy`
+**target-link** is unversioned provision link: `pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko`
+**production-verlink** is `pear://0.0.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko`
+
+Changing the three links on one line from the tutorial to mine:
+
+```zsh
+pear provision --dry-run pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko pear://0.0.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+```
+
+That printed out the same massive list of files. Here is output:
+
+```text
+Syncing existing metadata, please wait...
+
+Completed metadata sync
+Checking diff
+
++ /by-arch/darwin-arm64/app/PearChat.app/Contents/Frameworks/Electron Framework.framework/Electron Framework (0B)
++ /by-arch/darwin-arm64/app/PearChat.app/Contents/Frameworks/Electron Framework.framework/Helpers (0B)
+
+[loooooong list of files, then]
+
++ /by-arch/darwin-x64/app/PearChat.app/Contents/Resources/electron.icns (+13.7kB)
++ /package.json (+2.2kB)
+Diffing complete
+Total changes: 3327
+Package version: 1.0.4
+
+Core:
+  Key: iuncrsgjafy7c6ujtdorwthd9p1xumzg1eeyx1jqtwhzyxma48uo
+  Length: 0
+  Hash: zcakemy6cmak9s19bj8ewitxxej4ru8kydzedrm5o4hj7yyun1iy
+
+Blobs:
+  Key: hpp8ycq75e5oiefuocu8ha8qu8hrjwerykkboni3wzmf75mqikbo
+  Length: 0
+  Hash: zcakemy6cmak9s19bj8ewitxxej4ru8kydzedrm5o4hj7yyun1iy
+
+Dry Run Complete
+
+
+Dry run only — nothing was persisted. Once the diff looks right, properly provision with:
+  $ pear provision pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko pear://0.0.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+```
+
+Okay, now setting `package.json#upgrade`:
+
+```zsh
+npm pkg set upgrade=pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+pear seed pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+```
+
+Now I have 2 `pear seed` commands left running. (No activity on either of them yet.)
+
+Oops, gotta go back and run the `provision` not as a dry-run. Wow, once again the massively long list of output files, and:
+
+```text
+Provisioned:
+  Verlink: pear://0.3328.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+
+  Hashlink: pear://0.3328.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko.preuapch4iiddkse88h39qmfmrptmd85xo9yf6o7oqqdmfq64hoy
+
+
+
+Keep the provisioned release available
+  $ pear seed pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+
+
+Multisig for stakeholder-approved production
+  $ pear multisig keys get
+```
