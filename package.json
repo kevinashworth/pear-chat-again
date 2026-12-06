@@ -1,6 +1,6 @@
 {
   "name": "pear-chat",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "A peer-to-peer desktop chat built on the hello-pear-electron shell",
   "license": "Apache-2.0",
   "author": "KA",
@@ -63,5 +63,5 @@
     "node": ">=22.12.0 <25"
   },
   "productName": "PearChat",
-  "upgrade": "pear://y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy"
+  "upgrade": "pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko"
 }
