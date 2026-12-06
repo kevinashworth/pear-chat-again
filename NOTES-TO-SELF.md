@@ -229,3 +229,7 @@ Keep the provisioned release available
 Multisig for stakeholder-approved production
   $ pear multisig keys get
 ```
+
+It didn't work. But then I did `ctrl-c` in the console running `pear seed` and ran that command again. That did the trick. Claude reminds me to start `pear seed` after `pear provision`, or restart it afterwards.
+
+So it works! I am messaging between my two Macs.
