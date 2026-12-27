@@ -16,7 +16,8 @@ const cmd = command(
 const storage = path.join(Bare.argv[2], "corestore");
 // Kept outside the corestore so --reset doesn't forget who you are.
 const nameFile = path.join(Bare.argv[2], "name");
-cmd.parse(Bare.argv.slice(3));
+const pipe = new FramedStream(Bare.IPC);
+pipe.on("error", (err) => console.error(err));
 
 // --name wins and is remembered; otherwise reuse the saved name, so a plain
 // launch (e.g. from Finder) keeps the same name instead of a new "User <ts>".
@@ -34,14 +35,12 @@ async function resolveName(flagName) {
 }
 
 async function main() {
+  cmd.parse(Bare.argv.slice(3));
   if (cmd.flags.reset) {
     await fs.promises.rm(storage, { recursive: true, force: true });
   }
 
   const name = await resolveName(cmd.flags.name);
-
-  const pipe = new FramedStream(Bare.IPC);
-  pipe.pause();
 
   const workerTask = new WorkerTask(pipe, storage, { ...cmd.flags, name });
   goodbye(() => workerTask.close());
@@ -51,14 +50,16 @@ async function main() {
   pipe.on("close", () => goodbye.exit());
 
   await workerTask.ready();
-  pipe.resume();
 
   console.log(`Storage: ${storage}`);
   console.log(`Name: ${workerTask.name}`);
-  console.log(`Invite: ${await workerTask.room.getInvite()}`);
+  console.log(`Room ID: ${workerTask.roomId}`);
+  console.log(`Invite: ${workerTask.roomInvite}`);
 }
 
 main().catch((err) => {
   console.error(err);
-  Bare.exit(1);
+  // Let the raw IPC stream flush the error frame before terminating the worker.
+  Bare.IPC.once("finish", () => Bare.exit(1));
+  pipe.end(JSON.stringify({ type: "worker-error", text: err.message }));
 });

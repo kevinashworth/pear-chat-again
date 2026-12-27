@@ -15,6 +15,7 @@ class ChatRoom extends ReadyResource {
     this.store = store;
     this.swarm = swarm;
     this.invite = invite;
+    this.decodedInvite = null;
 
     this.pairing = new BlindPairing(swarm);
 
@@ -30,24 +31,28 @@ class ChatRoom extends ReadyResource {
   async _open() {
     await this.localBase.ready();
     const localKey = this.localBase.key;
-    const isEmpty = this.localBase.length === 0;
+    // A writer can already belong to a room without having appended anything.
+    const { referrer } = await Autobase.getUserData(this.localBase);
+    const inviteBytes = this.invite ? z32.decode(this.invite.trim()) : null;
+    if (inviteBytes) this.decodedInvite = BlindPairing.decodeInvite(inviteBytes);
 
     let key;
     let encryptionKey;
-    if (isEmpty && this.invite) {
+    if (!referrer && inviteBytes) {
+      this.emit("phase", "pairing", "Waiting for an online room member to accept the invite");
       const res = await new Promise((resolve) => {
         this.pairing.addCandidate({
-          invite: z32.decode(this.invite),
+          invite: inviteBytes,
           userData: localKey,
           onadd: resolve,
         });
       });
       key = res.key;
       encryptionKey = res.encryptionKey;
+      this.emit("phase", "opening", "Invite accepted; opening the shared room");
     }
 
-    // if base is not initialized, key and encryptionKey must be provided
-    // if base is already initialized in this store namespace, key and encryptionKey can be omitted
+    // Autobase can recover the bootstrap key and encryption key for a saved room.
     await this.localBase.close();
     this.base = new Autobase(this.store, key, {
       encrypt: true,
@@ -64,11 +69,22 @@ class ChatRoom extends ReadyResource {
       });
     });
     await this.base.ready();
-    this.swarm.join(this.base.discoveryKey);
+    if (
+      this.decodedInvite &&
+      !b4a.equals(this.decodedInvite.discoveryKey, this.base.discoveryKey)
+    ) {
+      throw new Error(
+        "This storage profile already contains a different room. Use a fresh --storage path to join this invite.",
+      );
+    }
+    this.emit("discovery", this.swarm.join(this.base.discoveryKey));
     // On reopen, process what is already stored so `writable` is current.
     // Otherwise a returning writer waits for a peer's next append to emit "update".
     await this.base.update();
-    if (!this.base.writable) await writablePromise;
+    if (!this.base.writable) {
+      this.emit("phase", "syncing", "Waiting for writer access to replicate");
+      await writablePromise;
+    }
 
     this.view.core.download({ start: 0, end: -1 });
 
@@ -128,6 +144,12 @@ class ChatRoom extends ReadyResource {
   }
 
   async getInvite() {
+    if (this.decodedInvite) {
+      const requested = await this.view.findOne("@pear-chat/invites", {
+        id: this.decodedInvite.id,
+      });
+      if (requested) return z32.encode(requested.invite);
+    }
     const existing = await this.view.findOne("@pear-chat/invites", {});
     if (existing) {
       return z32.encode(existing.invite);

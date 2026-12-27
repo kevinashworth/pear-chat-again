@@ -28,7 +28,10 @@
       </div>
 
       <div class="flex items-center gap-3">
-        <span class="flex items-center gap-1.5 text-xs text-neutral-500">
+        <span
+          class="flex items-center gap-1.5 text-xs text-neutral-500"
+          title="Chat swarm connections"
+        >
           <span id="dot" class="size-2 rounded-full bg-neutral-600"></span>
           <span id="peers">0 peers</span>
         </span>
@@ -43,31 +46,95 @@
       </div>
     </header>
 
-    <main id="messages" class="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-2">
-      <div id="empty" class="m-auto text-sm text-neutral-500">
-        No messages yet. Copy the invite to bring a peer in.
-      </div>
-    </main>
+    <div class="flex items-center gap-3 border-b border-neutral-900 px-6 py-2 text-xs">
+      <button
+        id="toggle-connection"
+        type="button"
+        aria-expanded="false"
+        aria-controls="connection-panel"
+        class="shrink-0 rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800"
+      >
+        Connection details
+      </button>
+      <p id="connection-summary" class="min-w-0 break-words text-neutral-400">Starting chat…</p>
+    </div>
 
-    <footer class="px-6 py-4 border-t border-neutral-900">
-      <form id="composer" class="flex gap-2">
-        <input
-          id="input"
-          type="text"
-          autocomplete="off"
-          placeholder="Type a message..."
-          class="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2.5 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none transition"
-        />
-        <button
-          id="send"
-          type="submit"
-          disabled
-          class="rounded-xl bg-lime-400 px-5 py-2.5 text-sm font-medium text-black hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-30 transition"
+    <div class="relative flex min-h-0 flex-1">
+      <div class="flex min-w-0 flex-1 flex-col">
+        <main id="messages" class="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-2">
+          <div id="empty" class="m-auto text-sm text-neutral-500">
+            No messages yet. Copy the invite to bring a peer in.
+          </div>
+        </main>
+
+        <footer class="px-6 py-4 border-t border-neutral-900">
+          <form id="composer" class="flex gap-2">
+            <input
+              id="input"
+              type="text"
+              autocomplete="off"
+              placeholder="Type a message..."
+              class="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2.5 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none transition"
+            />
+            <button
+              id="send"
+              type="submit"
+              disabled
+              class="rounded-xl bg-lime-400 px-5 py-2.5 text-sm font-medium text-black hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-30 transition"
+            >
+              Send
+            </button>
+          </form>
+        </footer>
+      </div>
+
+      <aside
+        id="connection-panel"
+        aria-labelledby="connection-heading"
+        hidden
+        class="absolute inset-y-0 right-0 z-10 flex w-80 max-w-full shrink-0 flex-col border-l border-neutral-800 bg-neutral-950 md:static"
+      >
+        <div
+          class="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-800 p-4"
         >
-          Send
-        </button>
-      </form>
-    </footer>
+          <h2 id="connection-heading" class="text-sm font-medium">Connection details</h2>
+          <button
+            id="close-connection"
+            type="button"
+            class="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 text-xs hover:bg-neutral-800"
+          >
+            Close
+          </button>
+        </div>
+        <div class="min-h-0 space-y-2 overflow-y-auto break-words p-4 text-xs text-neutral-300">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="retry-discovery"
+              type="button"
+              disabled
+              class="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800 disabled:opacity-40"
+            >
+              Try now
+            </button>
+            <p id="connection-retry"></p>
+          </div>
+          <p id="connection-phase">Starting chat worker…</p>
+          <p id="connection-room"></p>
+          <p id="connection-network"></p>
+          <p id="connection-discovery"></p>
+          <p id="connection-attempts"></p>
+          <p class="text-neutral-400">Sending a message does not start peer discovery.</p>
+          <h3 class="font-medium">Connected swarm peers</h3>
+          <p class="text-neutral-400">
+            These are network connections, including invite pairing. They don’t confirm room
+            membership.
+          </p>
+          <ul id="connection-peers" class="space-y-1"></ul>
+          <h3 class="font-medium">Recent connection events</h3>
+          <ul id="connection-events" class="space-y-1 text-neutral-400"></ul>
+        </div>
+      </aside>
+    </div>
 
     <script type="module" src="app.js"></script>
   </body>

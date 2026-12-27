@@ -14,8 +14,26 @@ const copyEl = document.getElementById("copy-invite");
 const formEl = document.getElementById("composer");
 const inputEl = document.getElementById("input");
 const sendEl = document.getElementById("send");
+const connectionToggleEl = document.getElementById("toggle-connection");
+const connectionPanelEl = document.getElementById("connection-panel");
+const connectionCloseEl = document.getElementById("close-connection");
+const connectionSummaryEl = document.getElementById("connection-summary");
+const connectionPhaseEl = document.getElementById("connection-phase");
+const roomEl = document.getElementById("connection-room");
+const networkEl = document.getElementById("connection-network");
+const connectionDiscoveryEl = document.getElementById("connection-discovery");
+const connectionAttemptsEl = document.getElementById("connection-attempts");
+const retryEl = document.getElementById("retry-discovery");
+const retryStatusEl = document.getElementById("connection-retry");
+const connectionPeersEl = document.getElementById("connection-peers");
+const connectionEventsEl = document.getElementById("connection-events");
 
 let invite = null;
+let connectionStatus = null;
+let workerError = null;
+let retryRequested = false;
+let retryError = "";
+const startedAt = Date.now();
 
 versionEl.textContent = "v" + bridge.pkg().version;
 
@@ -42,7 +60,7 @@ function renderMessages(messages) {
     time.className = "text-xs text-neutral-500";
     const timeString = new Date(message.info?.at).toLocaleTimeString();
     const dateString = new Date(message.info?.at).toLocaleDateString();
-    time.textContent = `${dateString} ${timeString}`
+    time.textContent = `${dateString} ${timeString}`;
 
     meta.append(name, time);
 
@@ -61,6 +79,121 @@ function renderPeers(count) {
   peersEl.textContent = count + (count === 1 ? " peer" : " peers");
   dotEl.className = "size-2 rounded-full " + (count > 0 ? "bg-lime-400" : "bg-neutral-600");
 }
+
+function elapsed(at) {
+  return `${Math.max(0, Math.floor((Date.now() - at) / 1000))}s`;
+}
+
+function renderConnectionSummary() {
+  const { phase, discovery, retryAt, connecting, peers = [] } = connectionStatus ?? {};
+  const searching = discovery?.state === "running";
+  const retryIn = retryAt == null ? null : Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+  let summary = `Starting chat (${elapsed(startedAt)})`;
+  if (workerError) summary = workerError;
+  else if (phase && phase.state !== "ready") {
+    summary = `${phase.text} (${elapsed(phase.at)})`;
+  } else if (connecting > 0) {
+    summary = `Connecting to ${connecting} ${connecting === 1 ? "peer" : "peers"}`;
+  } else if (searching) {
+    summary = `${discovery.text} (${elapsed(discovery.at)})`;
+  } else if (discovery?.state === "failed" && peers.length === 0) {
+    summary = discovery.text;
+  } else if (phase) {
+    summary = peers.length ? "Connected to swarm peers" : "Waiting for peers";
+  }
+  if (retryIn !== null && !workerError) summary += ` · retry in ${retryIn}s`;
+  connectionSummaryEl.textContent = summary;
+  if (workerError) return;
+  if (searching) {
+    connectionDiscoveryEl.textContent = `${discovery.text} in progress (${elapsed(discovery.at)})`;
+  } else if (discovery) {
+    const duration = Math.max(0, Math.floor((discovery.at - discovery.startedAt) / 1000));
+    connectionDiscoveryEl.textContent = `${discovery.text} (${duration}s)`;
+  }
+  retryStatusEl.textContent = retryError;
+  if (retryError) return;
+  if (retryRequested || searching) retryStatusEl.textContent = "Discovery in progress";
+  else if (retryIn !== null) retryStatusEl.textContent = `Next app retry in ${retryIn}s`;
+  else if (phase?.state === "ready") retryStatusEl.textContent = "You can search again at any time";
+}
+
+function renderConnectionStatus(status) {
+  retryRequested = false;
+  connectionStatus = status;
+  retryEl.disabled = !status.canRetry;
+  renderConnectionSummary();
+  renderPeers(status.peers.length);
+  connectionPhaseEl.textContent = status.phase.text;
+  roomEl.textContent = status.roomId ? `Room ID: ${status.roomId}` : "";
+  let network = status.bootstrapped ? "DHT bootstrap complete" : "Bootstrapping the DHT";
+  if (!status.online) network += " · DHT reports no network";
+  networkEl.textContent = network;
+  connectionAttemptsEl.textContent = `Outgoing connections this session: ${status.attempted} tried, ${status.connecting} in progress, ${status.unopened} ended before opening`;
+
+  const peers = status.peers.map(({ id, direction, at }) => {
+    const item = document.createElement("li");
+    const key = document.createElement("code");
+    key.className = "break-all";
+    key.textContent = id;
+    item.append(`${direction} since ${new Date(at).toLocaleTimeString()} — `, key);
+    return item;
+  });
+  connectionPeersEl.replaceChildren(...peers);
+
+  const events = status.events.map(({ text, at }) => {
+    const item = document.createElement("li");
+    item.textContent = `${new Date(at).toLocaleTimeString()} — ${text}`;
+    return item;
+  });
+  connectionEventsEl.replaceChildren(...events);
+}
+
+function showWorkerError(text) {
+  workerError = text;
+  renderPeers(0);
+  renderConnectionSummary();
+  connectionPhaseEl.textContent = text;
+  roomEl.textContent = "";
+  networkEl.textContent = "";
+  connectionDiscoveryEl.textContent = "";
+  connectionAttemptsEl.textContent = "";
+  retryEl.disabled = true;
+  retryStatusEl.textContent = "Reopen the app to try again.";
+  connectionPeersEl.replaceChildren();
+}
+
+setInterval(() => {
+  if (!workerError) renderConnectionSummary();
+}, 1000);
+
+function setConnectionPanel(open) {
+  connectionPanelEl.hidden = !open;
+  connectionToggleEl.setAttribute("aria-expanded", String(open));
+  if (open) connectionCloseEl.focus();
+  else connectionToggleEl.focus();
+}
+
+connectionToggleEl.addEventListener("click", () => setConnectionPanel(connectionPanelEl.hidden));
+connectionCloseEl.addEventListener("click", () => setConnectionPanel(false));
+connectionPanelEl.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") setConnectionPanel(false);
+});
+
+retryEl.addEventListener("click", async () => {
+  retryError = "";
+  retryRequested = true;
+  retryEl.disabled = true;
+  renderConnectionSummary();
+  try {
+    await bridge.writeWorkerIPC(SPECIFIER, JSON.stringify({ type: "retry-discovery" }));
+  } catch {
+    if (workerError) return;
+    retryError = "Could not request a retry";
+    retryRequested = false;
+    retryEl.disabled = !connectionStatus?.canRetry;
+    renderConnectionSummary();
+  }
+});
 
 inputEl.addEventListener("input", () => {
   sendEl.disabled = inputEl.value.trim() === "";
@@ -102,8 +235,6 @@ bridge.onPearEvent("updated", () => {
   updateEl.classList.remove("hidden");
 });
 
-bridge.startWorker(SPECIFIER);
-
 const offWorkerIPC = bridge.onWorkerIPC(SPECIFIER, (data) => {
   let message;
   try {
@@ -112,7 +243,8 @@ const offWorkerIPC = bridge.onWorkerIPC(SPECIFIER, (data) => {
     return;
   }
   if (message.type === "messages") renderMessages(message.messages);
-  else if (message.type === "peers") renderPeers(message.count);
+  else if (message.type === "connection-status" && !workerError) renderConnectionStatus(message);
+  else if (message.type === "worker-error") showWorkerError(`Chat worker failed: ${message.text}`);
   else if (message.type === "name") usernameEl.textContent = message.name;
   else if (message.type === "invite") {
     invite = message.invite;
@@ -121,7 +253,15 @@ const offWorkerIPC = bridge.onWorkerIPC(SPECIFIER, (data) => {
 });
 
 const offWorkerExit = bridge.onWorkerExit(SPECIFIER, (code) => {
-  console.log("worker exited with code", code);
+  if (!workerError)
+    showWorkerError(`Chat worker stopped${code == null ? "" : ` (exit code ${code})`}`);
   offWorkerIPC();
   offWorkerExit();
 });
+
+bridge
+  .startWorker(SPECIFIER)
+  .then(() => bridge.writeWorkerIPC(SPECIFIER, JSON.stringify({ type: "connection-status" })))
+  .catch((err) => {
+    if (!workerError) showWorkerError(`Could not start chat worker: ${err.message}`);
+  });
