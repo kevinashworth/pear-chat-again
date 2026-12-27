@@ -67,6 +67,15 @@
         Connection details
       </button>
       <p id="connection-summary" class="min-w-0 break-words text-neutral-400">Starting chat…</p>
+      <button
+        id="open-join"
+        type="button"
+        aria-haspopup="dialog"
+        disabled
+        class="ml-auto shrink-0 rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800 disabled:opacity-40"
+      >
+        Join room
+      </button>
     </div>
 
     <div class="relative flex min-h-0 flex-1">
@@ -95,6 +104,7 @@
               Send
             </button>
           </form>
+          <p id="send-error" role="status" hidden class="mt-2 text-xs text-neutral-300"></p>
         </footer>
       </div>
 
@@ -204,6 +214,65 @@
         <p class="text-xs text-neutral-400">This ID identifies your writer in the current room.</p>
       </div>
       <p id="profile-status" role="status" class="mt-3 text-xs text-neutral-300"></p>
+    </dialog>
+
+    <dialog
+      id="join-room"
+      aria-labelledby="join-heading"
+      class="m-auto w-96 max-w-[90vw] rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 backdrop:bg-black/60"
+    >
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 id="join-heading" class="text-base font-medium">Join room</h2>
+        <button
+          id="close-join"
+          type="button"
+          class="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:bg-neutral-800"
+        >
+          Close
+        </button>
+      </div>
+      <form id="join-form" class="space-y-2">
+        <label for="join-invite" class="block text-sm">Invite code</label>
+        <input
+          id="join-invite"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+          placeholder="Paste the code from Copy invite"
+          class="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 font-mono text-sm"
+        />
+        <div class="flex flex-wrap gap-2">
+          <button
+            id="submit-join"
+            type="submit"
+            class="rounded-lg bg-lime-400 px-3 py-2 text-sm font-medium text-black hover:bg-lime-300 disabled:opacity-40"
+          >
+            Join
+          </button>
+          <button
+            id="cancel-join"
+            type="button"
+            hidden
+            class="rounded-lg border border-neutral-700 px-3 py-2 text-sm hover:bg-neutral-800 disabled:opacity-40"
+          >
+            Cancel room change
+          </button>
+        </div>
+      </form>
+      <p class="mt-3 text-xs text-neutral-400">
+        Your current room stays open while the invite is being accepted. Close this dialog to keep
+        chatting, or cancel to stop the join.
+      </p>
+      <p id="join-status" role="status" class="mt-3 text-sm text-neutral-300"></p>
+      <button
+        id="return-to-original"
+        type="button"
+        hidden
+        class="mt-4 rounded-lg border border-neutral-700 px-3 py-2 text-xs hover:bg-neutral-800 disabled:opacity-40"
+      >
+        Return to original room
+      </button>
     </dialog>
 
     <script type="module" src="app.js"></script>

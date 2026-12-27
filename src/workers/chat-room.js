@@ -9,13 +9,20 @@ const ChatDispatch = require("../../spec/dispatch");
 const ChatDb = require("../../spec/db");
 
 class ChatRoom extends ReadyResource {
-  constructor(store, swarm, invite) {
+  constructor(store, swarm, invite, expectedRoomKey) {
     super();
 
     this.store = store;
     this.swarm = swarm;
     this.invite = invite;
+    this.expectedRoomKey = expectedRoomKey;
     this.decodedInvite = null;
+    this.openCancelled = new Promise((resolve) => {
+      this.cancelOpening = () => {
+        this.cancelled = true;
+        resolve();
+      };
+    });
 
     this.pairing = new BlindPairing(swarm);
 
@@ -28,25 +35,56 @@ class ChatRoom extends ReadyResource {
     this.pairMember = null;
   }
 
+  static decodeInvite(text) {
+    if (typeof text !== "string" || text.length > 4096) throw new Error("Invalid invite");
+    const code = text.trim();
+    const bytes = z32.decode(code);
+    if (!code || z32.encode(bytes) !== code) throw new Error("Invalid invite");
+    return { code, bytes, ...BlindPairing.decodeInvite(bytes) };
+  }
+
+  async _waitForRoom(promise) {
+    return Promise.race([
+      promise,
+      this.openCancelled.then(() => {
+        throw new Error("Room opening cancelled");
+      }),
+    ]);
+  }
+
   async _open() {
+    try {
+      await this._openRoom();
+    } catch (err) {
+      // ReadyResource does not run _close when _open rejects.
+      await this._close().catch((closeError) => console.error(closeError));
+      throw err;
+    }
+  }
+
+  async _openRoom() {
     await this.localBase.ready();
     const localKey = this.localBase.key;
     // A writer can already belong to a room without having appended anything.
     const { referrer } = await Autobase.getUserData(this.localBase);
-    const inviteBytes = this.invite ? z32.decode(this.invite.trim()) : null;
-    if (inviteBytes) this.decodedInvite = BlindPairing.decodeInvite(inviteBytes);
+    if (this.cancelled) throw new Error("Room opening cancelled");
+    if (this.invite) this.decodedInvite = ChatRoom.decodeInvite(this.invite);
+    if (this.expectedRoomKey && !referrer && !this.decodedInvite) {
+      throw new Error("The saved room is missing from this storage profile.");
+    }
 
     let key;
     let encryptionKey;
-    if (!referrer && inviteBytes) {
+    if (!referrer && this.decodedInvite) {
       this.emit("phase", "pairing", "Waiting for an online room member to accept the invite");
-      const res = await new Promise((resolve) => {
+      const paired = new Promise((resolve) => {
         this.pairing.addCandidate({
-          invite: inviteBytes,
+          invite: this.decodedInvite.bytes,
           userData: localKey,
           onadd: resolve,
         });
       });
+      const res = await this._waitForRoom(paired);
       key = res.key;
       encryptionKey = res.encryptionKey;
       this.emit("phase", "opening", "Invite accepted; opening the shared room");
@@ -69,6 +107,13 @@ class ChatRoom extends ReadyResource {
       });
     });
     await this.base.ready();
+    if (this.cancelled) throw new Error("Room opening cancelled");
+    if (
+      this.expectedRoomKey &&
+      b4a.toString(this.base.discoveryKey, "hex") !== this.expectedRoomKey
+    ) {
+      throw new Error("Saved room storage does not match this room.");
+    }
     if (
       this.decodedInvite &&
       !b4a.equals(this.decodedInvite.discoveryKey, this.base.discoveryKey)
@@ -83,8 +128,9 @@ class ChatRoom extends ReadyResource {
     await this.base.update();
     if (!this.base.writable) {
       this.emit("phase", "syncing", "Waiting for writer access to replicate");
-      await writablePromise;
+      await this._waitForRoom(writablePromise);
     }
+    if (this.cancelled) throw new Error("Room opening cancelled");
 
     this.view.core.download({ start: 0, end: -1 });
 

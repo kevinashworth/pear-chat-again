@@ -14,6 +14,16 @@ const copyEl = document.getElementById("copy-invite");
 const formEl = document.getElementById("composer");
 const inputEl = document.getElementById("input");
 const sendEl = document.getElementById("send");
+const sendErrorEl = document.getElementById("send-error");
+const joinEl = document.getElementById("join-room");
+const openJoinEl = document.getElementById("open-join");
+const closeJoinEl = document.getElementById("close-join");
+const joinFormEl = document.getElementById("join-form");
+const joinInviteEl = document.getElementById("join-invite");
+const joinSubmitEl = document.getElementById("submit-join");
+const cancelJoinEl = document.getElementById("cancel-join");
+const returnEl = document.getElementById("return-to-original");
+const joinStatusEl = document.getElementById("join-status");
 const profileEl = document.getElementById("profile");
 const openProfileEl = document.getElementById("open-profile");
 const closeProfileEl = document.getElementById("close-profile");
@@ -38,6 +48,9 @@ const connectionPeersEl = document.getElementById("connection-peers");
 const connectionEventsEl = document.getElementById("connection-events");
 
 let invite = null;
+let roomVersion = null;
+let roomSelection = null;
+let requestingRoomChange = false;
 let profile = null;
 let savingName = false;
 let connectionStatus = null;
@@ -172,6 +185,8 @@ function showWorkerError(text) {
   retryStatusEl.textContent = "Reopen the app to try again.";
   connectionPeersEl.replaceChildren();
   setNameSaving(false, "Reopen the app to edit your display name.");
+  requestingRoomChange = false;
+  renderRoomSelection("Reopen the app to join a room.");
 }
 
 setInterval(() => {
@@ -246,6 +261,59 @@ copyWriterIdEl.addEventListener("click", async () => {
   }
 });
 
+function renderRoomSelection(text = roomSelection?.text ?? "") {
+  const busy = !!roomSelection?.busy || requestingRoomChange;
+  const ready = roomSelection?.ready && !workerError;
+  openJoinEl.disabled = !ready;
+  openJoinEl.textContent = busy ? "Room change in progress…" : "Join room";
+  joinSubmitEl.disabled = !ready || busy;
+  joinInviteEl.readOnly = !ready || busy;
+  cancelJoinEl.hidden = !busy;
+  cancelJoinEl.disabled = !ready || requestingRoomChange || !roomSelection?.canCancel;
+  returnEl.hidden = !roomSelection?.canReturn;
+  returnEl.disabled = !ready || busy;
+  joinStatusEl.textContent = text;
+}
+
+async function requestRoomChange(message) {
+  requestingRoomChange = true;
+  renderRoomSelection("Contacting chat worker…");
+  try {
+    await bridge.writeWorkerIPC(SPECIFIER, JSON.stringify(message));
+  } catch {
+    requestingRoomChange = false;
+    if (!workerError) renderRoomSelection("Could not request a room change. Try again.");
+  }
+}
+
+function clearRoomView() {
+  renderMessages([]);
+  invite = null;
+  copyEl.disabled = true;
+  copyEl.textContent = "Copy invite";
+  joinInviteEl.value = "";
+  inputEl.value = "";
+  sendEl.disabled = true;
+  sendErrorEl.hidden = true;
+  profileWriterIdEl.value = "";
+  copyWriterIdEl.disabled = true;
+}
+
+openJoinEl.addEventListener("click", () => joinEl.showModal());
+closeJoinEl.addEventListener("click", () => joinEl.close());
+joinFormEl.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (joinSubmitEl.disabled) return;
+  const code = joinInviteEl.value.trim();
+  if (!code) {
+    renderRoomSelection("Paste an invite code first.");
+    return;
+  }
+  requestRoomChange({ type: "join-room", invite: code });
+});
+cancelJoinEl.addEventListener("click", () => requestRoomChange({ type: "cancel-join" }));
+returnEl.addEventListener("click", () => requestRoomChange({ type: "return-to-original" }));
+
 retryEl.addEventListener("click", async () => {
   retryError = "";
   retryRequested = true;
@@ -270,7 +338,8 @@ formEl.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = inputEl.value.trim();
   if (!text) return;
-  bridge.writeWorkerIPC(SPECIFIER, JSON.stringify({ type: "add-message", text }));
+  sendErrorEl.hidden = true;
+  bridge.writeWorkerIPC(SPECIFIER, JSON.stringify({ type: "add-message", text, roomVersion }));
   inputEl.value = "";
   sendEl.disabled = true;
 });
@@ -309,7 +378,16 @@ const offWorkerIPC = bridge.onWorkerIPC(SPECIFIER, (data) => {
   } catch {
     return;
   }
-  if (message.type === "messages") renderMessages(message.messages);
+  if (typeof message.roomVersion === "number") roomVersion = message.roomVersion;
+  if (message.type === "room-selection") {
+    roomSelection = message;
+    requestingRoomChange = false;
+    renderRoomSelection();
+  } else if (message.type === "room-changed") clearRoomView();
+  else if (message.type === "send-error") {
+    sendErrorEl.textContent = message.text;
+    sendErrorEl.hidden = false;
+  } else if (message.type === "messages") renderMessages(message.messages);
   else if (message.type === "connection-status" && !workerError) renderConnectionStatus(message);
   else if (message.type === "worker-error") showWorkerError(`Chat worker failed: ${message.text}`);
   else if (message.type === "profile" && !workerError) renderProfile(message);
