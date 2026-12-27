@@ -19,6 +19,18 @@ const nameFile = path.join(Bare.argv[2], "name");
 const pipe = new FramedStream(Bare.IPC);
 pipe.on("error", (err) => console.error(err));
 
+async function saveName(name) {
+  const temporaryNameFile = `${nameFile}.${Bare.pid}.tmp`;
+  await fs.promises.mkdir(Bare.argv[2], { recursive: true });
+  try {
+    await fs.promises.writeFile(temporaryNameFile, name);
+    await fs.promises.rename(temporaryNameFile, nameFile);
+  } catch (err) {
+    await fs.promises.unlink(temporaryNameFile).catch(() => {});
+    throw err;
+  }
+}
+
 // --name wins and is remembered; otherwise reuse the saved name, so a plain
 // launch (e.g. from Finder) keeps the same name instead of a new "User <ts>".
 async function resolveName(flagName) {
@@ -27,10 +39,7 @@ async function resolveName(flagName) {
     saved = (await fs.promises.readFile(nameFile)).toString().trim() || null;
   } catch {}
   const name = flagName || saved || `User ${Date.now()}`;
-  if (name !== saved) {
-    await fs.promises.mkdir(Bare.argv[2], { recursive: true });
-    await fs.promises.writeFile(nameFile, name);
-  }
+  if (name !== saved) await saveName(name);
   return name;
 }
 
@@ -42,7 +51,7 @@ async function main() {
 
   const name = await resolveName(cmd.flags.name);
 
-  const workerTask = new WorkerTask(pipe, storage, { ...cmd.flags, name });
+  const workerTask = new WorkerTask(pipe, storage, { ...cmd.flags, name, saveName });
   goodbye(() => workerTask.close());
   // Electron closes the IPC pipe on quit. Exit then, or the open swarm and
   // corestore keep this worker alive holding the storage lock, and the next

@@ -14,6 +14,15 @@ const copyEl = document.getElementById("copy-invite");
 const formEl = document.getElementById("composer");
 const inputEl = document.getElementById("input");
 const sendEl = document.getElementById("send");
+const profileEl = document.getElementById("profile");
+const openProfileEl = document.getElementById("open-profile");
+const closeProfileEl = document.getElementById("close-profile");
+const profileFormEl = document.getElementById("profile-form");
+const profileNameEl = document.getElementById("profile-name");
+const saveNameEl = document.getElementById("save-name");
+const profileWriterIdEl = document.getElementById("profile-writer-id");
+const copyWriterIdEl = document.getElementById("copy-writer-id");
+const profileStatusEl = document.getElementById("profile-status");
 const connectionToggleEl = document.getElementById("toggle-connection");
 const connectionPanelEl = document.getElementById("connection-panel");
 const connectionCloseEl = document.getElementById("close-connection");
@@ -29,6 +38,8 @@ const connectionPeersEl = document.getElementById("connection-peers");
 const connectionEventsEl = document.getElementById("connection-events");
 
 let invite = null;
+let profile = null;
+let savingName = false;
 let connectionStatus = null;
 let workerError = null;
 let retryRequested = false;
@@ -160,6 +171,7 @@ function showWorkerError(text) {
   retryEl.disabled = true;
   retryStatusEl.textContent = "Reopen the app to try again.";
   connectionPeersEl.replaceChildren();
+  setNameSaving(false, "Reopen the app to edit your display name.");
 }
 
 setInterval(() => {
@@ -177,6 +189,61 @@ connectionToggleEl.addEventListener("click", () => setConnectionPanel(connection
 connectionCloseEl.addEventListener("click", () => setConnectionPanel(false));
 connectionPanelEl.addEventListener("keydown", (event) => {
   if (event.key === "Escape") setConnectionPanel(false);
+});
+
+function setNameSaving(saving, text) {
+  savingName = saving;
+  saveNameEl.disabled = profileNameEl.readOnly = saving || !!workerError;
+  profileStatusEl.textContent = text;
+}
+
+function renderProfile(message) {
+  profile = message;
+  usernameEl.textContent = profile.name;
+  openProfileEl.disabled = false;
+  profileWriterIdEl.value = profile.writerId ?? "";
+  copyWriterIdEl.disabled = !profile.writerId;
+  if (profile.saveStatus?.saved) {
+    profileNameEl.value = profile.name;
+    setNameSaving(false, "Display name saved.");
+  } else if (profile.saveStatus?.error) {
+    setNameSaving(false, profile.saveStatus.error);
+  }
+}
+
+openProfileEl.addEventListener("click", () => {
+  if (!savingName) {
+    profileNameEl.value = profile.name;
+    if (!workerError) profileStatusEl.textContent = "";
+  }
+  profileEl.showModal();
+});
+closeProfileEl.addEventListener("click", () => profileEl.close());
+
+profileFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (savingName || workerError) return;
+  const name = profileNameEl.value.trim();
+  if (!name) {
+    setNameSaving(false, "Enter a display name.");
+    return;
+  }
+  setNameSaving(true, "Saving display name…");
+  try {
+    await bridge.writeWorkerIPC(SPECIFIER, JSON.stringify({ type: "set-name", name }));
+  } catch {
+    if (!workerError) setNameSaving(false, "Could not save your display name. Try again.");
+  }
+});
+
+copyWriterIdEl.addEventListener("click", async () => {
+  if (!profile?.writerId) return;
+  try {
+    await bridge.writeClipboard(profile.writerId);
+    profileStatusEl.textContent = "Writer ID copied.";
+  } catch {
+    profileStatusEl.textContent = "Could not copy the writer ID.";
+  }
 });
 
 retryEl.addEventListener("click", async () => {
@@ -245,7 +312,7 @@ const offWorkerIPC = bridge.onWorkerIPC(SPECIFIER, (data) => {
   if (message.type === "messages") renderMessages(message.messages);
   else if (message.type === "connection-status" && !workerError) renderConnectionStatus(message);
   else if (message.type === "worker-error") showWorkerError(`Chat worker failed: ${message.text}`);
-  else if (message.type === "name") usernameEl.textContent = message.name;
+  else if (message.type === "profile" && !workerError) renderProfile(message);
   else if (message.type === "invite") {
     invite = message.invite;
     copyEl.disabled = false;

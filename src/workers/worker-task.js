@@ -16,6 +16,8 @@ class WorkerTask extends ReadyResource {
     this.storage = storage;
     this.invite = opts.invite;
     this.name = opts.name || `User ${Date.now()}`;
+    this.saveName = opts.saveName;
+    this.nameUpdate = Promise.resolve();
     this.peers = new Map();
     this.events = [];
     this.phase = { state: "opening", text: "Opening local room storage", at: Date.now() };
@@ -58,13 +60,13 @@ class WorkerTask extends ReadyResource {
   async _open() {
     this._record(this.phase.text);
     await this.store.ready();
+    this._sendProfile();
     await this.room.ready();
 
     // Push the room invite so the renderer can show its "copy invite" button.
     this.roomInvite = await this.room.getInvite();
     this.pipe.write(JSON.stringify({ type: "invite", invite: this.roomInvite }));
-    // Push the command-line name so the renderer can label the local user.
-    this.pipe.write(JSON.stringify({ type: "name", name: this.name }));
+    this._sendProfile();
     await this.debounceMessages();
     this._setPhase("ready", "Room is ready");
   }
@@ -76,10 +78,14 @@ class WorkerTask extends ReadyResource {
     } catch {
       return;
     }
-    if (message?.type === "connection-status") this._sendConnectionStatus();
-    else if (message?.type === "retry-discovery") this._findPeers("Manual");
+    if (message?.type === "connection-status") {
+      this._sendConnectionStatus();
+      this._sendProfile();
+    } else if (message?.type === "set-name") {
+      this.nameUpdate = this.nameUpdate.then(() => this._setName(message.name));
+    } else if (message?.type === "retry-discovery") this._findPeers("Manual");
     else if (message?.type === "add-message") {
-      this.ready()
+      Promise.all([this.ready(), this.nameUpdate])
         .then(() => this.room.addMessage(message.text, { name: this.name, at: Date.now() }))
         .catch((err) => this._record(`Could not send message: ${err.message}`));
     }
@@ -87,9 +93,40 @@ class WorkerTask extends ReadyResource {
 
   async _close() {
     clearTimeout(this.retryTimer);
+    await this.nameUpdate;
     await this.room.close();
     await this.swarm.destroy();
     await this.store.close();
+  }
+
+  _sendProfile(saveStatus) {
+    if (this.closing || this.pipe.destroying || this.pipe.destroyed) return;
+    const writerKey = this.room.base?.local?.key;
+    this.pipe.write(
+      JSON.stringify({
+        type: "profile",
+        name: this.name,
+        writerId: writerKey ? b4a.toString(writerKey, "hex") : null,
+        saveStatus,
+      }),
+    );
+  }
+
+  async _setName(value) {
+    const name = typeof value === "string" ? value.trim() : "";
+    if (!name || name.length > 64 || /[\r\n]/.test(name)) {
+      this._sendProfile({ error: "Enter a display name of 1 to 64 characters on one line." });
+      return;
+    }
+    try {
+      if (name !== this.name) await this.saveName(name);
+    } catch (err) {
+      console.error("Could not save display name:", err);
+      this._sendProfile({ error: "Could not save your display name. Try again." });
+      return;
+    }
+    this.name = name;
+    this._sendProfile({ saved: true });
   }
 
   _setPhase(state, text) {
