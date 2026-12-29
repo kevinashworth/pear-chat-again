@@ -1,8 +1,6 @@
 # Ship a PearChat update
 
-Assumes macOS, Apple Silicon. See † at the end of this document for multi-architecture builds.
-
-Use this checklist after the first release. Start in `pear-chat-again` folder and keep the same zsh terminal for steps 1 and 3–8.
+Use this checklist after the first release. Build on both Macs, then publish once from the **Apple Silicon Mac**. Start in `pear-chat-again/` and keep the same zsh terminal for steps 1 and 3–7 so the shell variables stay set.
 
 ## 1. Set the permanent links
 
@@ -29,26 +27,62 @@ Look for `pear seed` followed by your provision link. If you don't see it and ar
 pear seed pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
 ```
 
-For the update check in step 8, open the **previously installed** PearChat app now and leave it running. (This must be the installed `.app`, not the local dev version via `npm run start`, which forwards the `--no-updates` flag and disables updates.)
+Keep the previous version installed in `/Applications` on both Macs for the update test in step 8.
 
 ## 3. Bump the version
 
-Commit your changes first. By default, `npm version` requires a clean working tree and creates a commit and Git tag.
+On the **Apple Silicon Mac only**, run `git status` and commit your changes first.
+
+By default, `npm version` requires a clean working tree and creates a commit and Git tag. Push the tag so the Intel Mac can build the exact same release.
 
 ```zsh
 npm version patch
+TAG="v$(node -p 'require("./package.json").version')"
+git push origin "$TAG"
 ```
 
-## 4. Build and package the app †
+## 4. Build and package the app on both Macs
+
+### Apple Silicon Mac (`arm64`)
 
 ```zsh
 npm run build
 npm run make
 ```
 
-## 5. Build the deployment directory †
+### Older Intel Mac (`x64`)
 
-Run this command. It reads the new version before moving to the parent directory. Stay in the parent directory through provisioning.
+In the repo on the Intel Mac, run `git status` before switching tags. Commit or stash any local changes first.
+
+Enter the tag from step 3 when prompted (including the `v`). Don't run `npm version` again.
+
+```zsh
+read -r 'TAG?Release tag: '
+git fetch origin tag "$TAG"
+git switch --detach "$TAG"
+```
+
+Once Git confirms the checkout succeeded, build the Intel app:
+
+```zsh
+npm ci
+npm run build
+npm run make
+```
+
+### Copy the Intel build to the Apple Silicon Mac
+
+In Finder, transfer the entire `out/PearChat-darwin-x64/` folder to `pear-chat-again/out/` on the Apple Silicon Mac. Replace the previous Intel build if present. Don't overwrite the installed app in `/Applications`.
+
+On the Apple Silicon Mac, check that **both** bundles show the version from step 3 and the provision link from step 1:
+
+```zsh
+grep -E '"(version|upgrade)"' out/PearChat-darwin-{arm64,x64}/PearChat.app/Contents/Resources/app/package.json
+```
+
+## 5. Build the deployment directory
+
+Back in the original terminal on the **Apple Silicon Mac**, combine both builds into one deployment directory. Stay in the parent directory through provisioning.
 
 ```zsh
 TARGET="pear-chat-$(node -p 'require("./package.json").version')"
@@ -56,6 +90,7 @@ cd ..
 pear build \
   --package=./pear-chat-again/package.json \
   --darwin-arm64-app ./pear-chat-again/out/PearChat-darwin-arm64/PearChat.app \
+  --darwin-x64-app ./pear-chat-again/out/PearChat-darwin-x64/PearChat.app \
   --target "$TARGET"
 ```
 
@@ -81,7 +116,7 @@ Run this line, then paste the link from step 6 at the prompt and press Return:
 read -r 'SOURCE?Versioned stage link: '
 ```
 
-Of the three arguments to `pear provision`, only `SOURCE` changes with each release. The third argument uses `0.0` and the provision key. Run this line: ‡
+Of the three arguments to `pear provision`, only `SOURCE` changes with each release. The third argument uses `0.0` and the provision key. Run the dry run first (see the example below).
 
 ```zsh
 pear provision --dry-run "$SOURCE" "$PROVISION" "pear://0.0.${PROVISION#pear://}"
@@ -93,16 +128,27 @@ Check the package version and diff. If both look right, publish:
 pear provision "$SOURCE" "$PROVISION" "pear://0.0.${PROVISION#pear://}"
 ```
 
-Wait for `Provisioned:` before checking the app.
+Wait for `Provisioned:` before continuing.
 
-## 8. Verify the update
+## 8. Restart the seeder and verify the update on both Macs
 
-In the app you opened in step 2, click **Update ready — restart**. Confirm the new version and your changes appear after restart.
+1. Quit PearChat completely on **both Macs** with **⌘Q**.
+2. In the seeder terminal from step 2, press **Ctrl+C**, then restart the seeder:
 
-If the update doesn't appear, check that `package.json#upgrade` matches the provision link and restart the provision seeder from step 2.
+   ```zsh
+   pear seed pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko
+   ```
 
-## Footnotes
+3. Check that `App:` shows the **new version** and wait for `announced`. If it still shows the old version, check the target link and the real provision output in step 7.
+4. Open `/Applications/PearChat.app` on the **Intel Mac first**. Watch the seeder for peer activity, then open the installed app on the Apple Silicon Mac. `npm start` disables updates.
+5. On each Mac, click **Update ready — restart**. Verify the new version, your changes, and that your chat history and identity are intact.
 
-† For multi-arch builds, see https://docs.pears.com/p2p/getting-started/build-a-peer-to-peer-chat/ship/#run-the-maker-on-your-os and https://docs.pears.com/p2p/getting-started/build-a-peer-to-peer-chat/ship/#build-the-deployment-directory
+If the button doesn't appear, check the installed app on the affected Mac. Its `upgrade` value should match `PROVISION` from step 1. **Get Info** shows the version but not the link.
 
-‡ This command will turn out to be something like `pear provision --dry-run pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko pear://0.0.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko`
+```zsh
+grep -E '"(version|upgrade)"' /Applications/PearChat.app/Contents/Resources/app/package.json
+```
+
+## Example: provision dry run (step 7)
+
+For the original 1.0.4 release, the command expanded to `pear provision --dry-run pear://0.3328.y55qf5xo818ygibi787mif35phg1ofn9rxexca1gnjnwjxc335zy pear://fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko pear://0.0.fppye7g1yhp7o1uw8wizh633d6syxoizs4g68odtiyehbtbzpeko`. Always use the fresh `SOURCE` from step 6.
