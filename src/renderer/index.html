@@ -13,10 +13,20 @@
 
   <body class="bg-neutral-950 text-neutral-100 h-screen flex flex-col font-sans antialiased">
     <header class="px-6 py-4 border-b border-neutral-900 flex items-center justify-between gap-4">
-      <div class="flex items-baseline gap-2.5">
+      <div class="flex min-w-0 items-baseline gap-2.5">
         <img src="pear.svg" class="h-5 w-auto" alt="Pear logo" aria-hidden="true" />
         <h1 class="text-base font-medium tracking-tight">Pear Chat</h1>
-        <div class="text-sm text-neutral-200" id="username">Username</div>
+        <button
+          id="open-profile"
+          type="button"
+          aria-label="Edit profile"
+          aria-haspopup="dialog"
+          title="Edit display name and view writer ID"
+          disabled
+          class="min-w-0 max-w-36 truncate rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-40"
+        >
+          <span id="username">Profile</span>
+        </button>
         <span id="version" class="text-xs text-neutral-600"></span>
         <button
           id="update"
@@ -27,8 +37,11 @@
         </button>
       </div>
 
-      <div class="flex items-center gap-3">
-        <span class="flex items-center gap-1.5 text-xs text-neutral-500">
+      <div class="flex shrink-0 items-center gap-3">
+        <span
+          class="flex items-center gap-1.5 text-xs text-neutral-500"
+          title="Chat swarm connections"
+        >
           <span id="dot" class="size-2 rounded-full bg-neutral-600"></span>
           <span id="peers">0 peers</span>
         </span>
@@ -43,31 +56,224 @@
       </div>
     </header>
 
-    <main id="messages" class="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-2">
-      <div id="empty" class="m-auto text-sm text-neutral-500">
-        No messages yet. Copy the invite to bring a peer in.
-      </div>
-    </main>
+    <div class="flex items-center gap-3 border-b border-neutral-900 px-6 py-2 text-xs">
+      <button
+        id="toggle-connection"
+        type="button"
+        aria-expanded="false"
+        aria-controls="connection-panel"
+        class="shrink-0 rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800"
+      >
+        Connection details
+      </button>
+      <p id="connection-summary" class="min-w-0 break-words text-neutral-400">Starting chat…</p>
+      <button
+        id="open-join"
+        type="button"
+        aria-haspopup="dialog"
+        disabled
+        class="ml-auto shrink-0 rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800 disabled:opacity-40"
+      >
+        Join room
+      </button>
+    </div>
 
-    <footer class="px-6 py-4 border-t border-neutral-900">
-      <form id="composer" class="flex gap-2">
+    <div class="relative flex min-h-0 flex-1">
+      <div class="flex min-w-0 flex-1 flex-col">
+        <main id="messages" class="flex-1 overflow-y-auto px-6 py-4 flex flex-col gap-2">
+          <div id="empty" class="m-auto text-sm text-neutral-500">
+            No messages yet. Copy the invite to bring a peer in.
+          </div>
+        </main>
+
+        <footer class="px-6 py-4 border-t border-neutral-900">
+          <form id="composer" class="flex gap-2">
+            <input
+              id="input"
+              type="text"
+              autocomplete="off"
+              placeholder="Type a message..."
+              class="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2.5 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none transition"
+            />
+            <button
+              id="send"
+              type="submit"
+              disabled
+              class="rounded-xl bg-lime-400 px-5 py-2.5 text-sm font-medium text-black hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-30 transition"
+            >
+              Send
+            </button>
+          </form>
+          <p id="send-error" role="status" hidden class="mt-2 text-xs text-neutral-300"></p>
+        </footer>
+      </div>
+
+      <aside
+        id="connection-panel"
+        aria-labelledby="connection-heading"
+        hidden
+        class="absolute inset-y-0 right-0 z-10 flex w-80 max-w-full shrink-0 flex-col border-l border-neutral-800 bg-neutral-950 md:static"
+      >
+        <div
+          class="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-800 p-4"
+        >
+          <h2 id="connection-heading" class="text-sm font-medium">Connection details</h2>
+          <button
+            id="close-connection"
+            type="button"
+            class="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 text-xs hover:bg-neutral-800"
+          >
+            Close
+          </button>
+        </div>
+        <div class="min-h-0 space-y-2 overflow-y-auto break-words p-4 text-xs text-neutral-300">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="retry-discovery"
+              type="button"
+              disabled
+              class="rounded-full border border-neutral-800 bg-neutral-900 px-3 py-1 hover:bg-neutral-800 disabled:opacity-40"
+            >
+              Try now
+            </button>
+            <p id="connection-retry"></p>
+          </div>
+          <p id="connection-phase">Starting chat worker…</p>
+          <p id="connection-room"></p>
+          <p id="connection-network"></p>
+          <p id="connection-discovery"></p>
+          <p id="connection-attempts"></p>
+          <p class="text-neutral-400">Sending a message does not start peer discovery.</p>
+          <h3 class="font-medium">Connected swarm peers</h3>
+          <p class="text-neutral-400">
+            These are network connections, including invite pairing. They don’t confirm room
+            membership.
+          </p>
+          <ul id="connection-peers" class="space-y-1"></ul>
+          <h3 class="font-medium">Recent connection events</h3>
+          <ul id="connection-events" class="space-y-1 text-neutral-400"></ul>
+        </div>
+      </aside>
+    </div>
+
+    <dialog
+      id="profile"
+      aria-labelledby="profile-heading"
+      class="m-auto w-96 max-w-[90vw] rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 backdrop:bg-black/60"
+    >
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 id="profile-heading" class="text-base font-medium">Profile</h2>
+        <button
+          id="close-profile"
+          type="button"
+          class="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:bg-neutral-800"
+        >
+          Close
+        </button>
+      </div>
+      <form id="profile-form" class="space-y-2">
+        <label for="profile-name" class="block text-sm">Display name</label>
+        <div class="flex gap-2">
+          <input
+            id="profile-name"
+            type="text"
+            autocomplete="off"
+            maxlength="64"
+            required
+            autofocus
+            class="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm"
+          />
+          <button
+            id="save-name"
+            type="submit"
+            class="shrink-0 rounded-lg bg-lime-400 px-3 py-2 text-sm font-medium text-black hover:bg-lime-300 disabled:opacity-40"
+          >
+            Save name
+          </button>
+        </div>
+      </form>
+      <div class="mt-4 space-y-2 border-t border-neutral-800 pt-4">
+        <label for="profile-writer-id" class="block text-sm">Room writer ID</label>
+        <div class="flex gap-2">
+          <input
+            id="profile-writer-id"
+            type="text"
+            readonly
+            placeholder="Waiting for the room to open…"
+            class="min-w-0 flex-1 rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 font-mono text-xs"
+          />
+          <button
+            id="copy-writer-id"
+            type="button"
+            disabled
+            class="shrink-0 rounded-lg border border-neutral-700 px-3 py-2 text-xs hover:bg-neutral-800 disabled:opacity-40"
+          >
+            Copy ID
+          </button>
+        </div>
+        <p class="text-xs text-neutral-400">This ID identifies your writer in the current room.</p>
+      </div>
+      <p id="profile-status" role="status" class="mt-3 text-xs text-neutral-300"></p>
+    </dialog>
+
+    <dialog
+      id="join-room"
+      aria-labelledby="join-heading"
+      class="m-auto w-96 max-w-[90vw] rounded-2xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 backdrop:bg-black/60"
+    >
+      <div class="mb-4 flex items-center justify-between gap-3">
+        <h2 id="join-heading" class="text-base font-medium">Join room</h2>
+        <button
+          id="close-join"
+          type="button"
+          class="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:bg-neutral-800"
+        >
+          Close
+        </button>
+      </div>
+      <form id="join-form" class="space-y-2">
+        <label for="join-invite" class="block text-sm">Invite code</label>
         <input
-          id="input"
+          id="join-invite"
           type="text"
           autocomplete="off"
-          placeholder="Type a message..."
-          class="flex-1 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2.5 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none transition"
+          spellcheck="false"
+          autofocus
+          placeholder="Paste the code from Copy invite"
+          class="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 font-mono text-sm"
         />
-        <button
-          id="send"
-          type="submit"
-          disabled
-          class="rounded-xl bg-lime-400 px-5 py-2.5 text-sm font-medium text-black hover:bg-lime-300 disabled:cursor-not-allowed disabled:opacity-30 transition"
-        >
-          Send
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button
+            id="submit-join"
+            type="submit"
+            class="rounded-lg bg-lime-400 px-3 py-2 text-sm font-medium text-black hover:bg-lime-300 disabled:opacity-40"
+          >
+            Join
+          </button>
+          <button
+            id="cancel-join"
+            type="button"
+            hidden
+            class="rounded-lg border border-neutral-700 px-3 py-2 text-sm hover:bg-neutral-800 disabled:opacity-40"
+          >
+            Cancel room change
+          </button>
+        </div>
       </form>
-    </footer>
+      <p class="mt-3 text-xs text-neutral-400">
+        Your current room stays open while the invite is being accepted. Close this dialog to keep
+        chatting, or cancel to stop the join.
+      </p>
+      <p id="join-status" role="status" class="mt-3 text-sm text-neutral-300"></p>
+      <button
+        id="return-to-original"
+        type="button"
+        hidden
+        class="mt-4 rounded-lg border border-neutral-700 px-3 py-2 text-xs hover:bg-neutral-800 disabled:opacity-40"
+      >
+        Return to original room
+      </button>
+    </dialog>
 
     <script type="module" src="app.js"></script>
   </body>

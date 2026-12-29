@@ -124,16 +124,26 @@ function getWorker(specifier) {
   });
   workers.set(specifier, pipe);
   pipe.on("data", sendWorkerIPC);
+  pipe.on("error", (err) => {
+    console.error("[worker IPC]", err);
+    sendWorkerIPC(Buffer.from(JSON.stringify({ type: "worker-error", text: err.message })));
+  });
   worker.stdout.on("data", sendWorkerStdout);
   worker.stderr.on("data", sendWorkerStderr);
   worker.once("exit", (code) => {
     app.removeListener("before-quit", onBeforeQuit);
-    ipcMain.removeHandler("pear:worker:writeIPC:" + specifier);
-    pipe.removeListener("data", sendWorkerIPC);
     worker.stdout.removeListener("data", sendWorkerStdout);
     worker.stderr.removeListener("data", sendWorkerStderr);
-    sendToAll("pear:worker:exit:" + specifier, code);
-    workers.delete(specifier);
+
+    // The process can exit before its last IPC frame has been delivered.
+    function onPipeClosed() {
+      ipcMain.removeHandler("pear:worker:writeIPC:" + specifier);
+      pipe.removeListener("data", sendWorkerIPC);
+      workers.delete(specifier);
+      sendToAll("pear:worker:exit:" + specifier, code);
+    }
+    if (pipe.destroyed) onPipeClosed();
+    else pipe.once("close", onPipeClosed);
   });
   app.on("before-quit", onBeforeQuit);
   return pipe;
@@ -206,12 +216,10 @@ async function createWindow() {
 
   if (devServerUrl) {
     await win.loadURL(devServerUrl);
-    win.webContents.openDevTools();
     return;
   }
 
   await win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
-  if (!app.isPackaged) win.webContents.openDevTools({ mode: "detach" });
 }
 
 ipcMain.handle("pear:applyUpdate", () => {
